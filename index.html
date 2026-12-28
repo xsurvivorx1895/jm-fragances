@@ -103,11 +103,12 @@ aside h2{font-size:30px;margin:0}
 .notes{font-size:12px;line-height:1.4;color:var(--mu);margin:6px 0 4px;padding-top:6px;border-top:1px dashed var(--line);}.notes span{display:block;margin-top:2px}.notes b{color:var(--gold2);font-weight:500}
 
 .card{position:relative}.card.is-new{border-color:rgba(205,176,122,.65);box-shadow:0 0 0 1px rgba(205,176,122,.18),0 10px 26px rgba(205,176,122,.08)}.badge-new{position:absolute;top:12px;right:12px;z-index:2;background:var(--gold);color:#1a1510;font:500 11px/1 Jost,sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.45)}.card.is-out>:not(.badge-out){filter:grayscale(1);opacity:.4}.badge-new.badge-out{background:#555;color:#fff}.sz:disabled{cursor:not-allowed}.sz:disabled:hover{border-color:var(--line);background:none}
+.gen.est{flex-wrap:wrap}.est .gbtn{font-size:12px;padding:8px 14px;flex:0 1 auto}.ficha{font-size:12px;opacity:.8;margin:6px 0}
 </style></head><body>
 <header class="top"> <img class="logo-img" src="https://raw.githubusercontent.com/xsurvivorx1895/jm-fragances-images/main/favicon.webp" alt="Logo de J.M. Fragances" width="96" height="96"><div class="brandname">J.M. Fragances</div><h1>Decants de perfumería</h1><p>Prueba la fragancia antes de comprar el frasco grande. Elige 3, 5 o 10 ml, añade al pedido y envíalo.</p><p class="promo">Descuento automático: 5 % con 2 artículos y 10 % con 3 o más (hasta un máximo de 5 €).</p></header>
 <div class="tools"><div>
 <div class="row"><input id="q" type="search" placeholder="Buscar fragancia, marca o notas" aria-label="Buscar"><select id="s" aria-label="Ordenar"><option value="a">A–Z</option><option value="lo">Precio: menor</option><option value="hi">Precio: mayor</option></select></div>
-<div class="gen" id="gen" role="group" aria-label="Filtrar por género"><button class="gbtn" data-g="m" aria-pressed="false">Mujer</button><button class="gbtn" data-g="h" aria-pressed="false">Hombre</button></div>
+<div class="gen" id="gen" role="group" aria-label="Filtrar por género"><button class="gbtn" data-g="m" aria-pressed="false">Mujer</button><button class="gbtn" data-g="h" aria-pressed="false">Hombre</button></div><div class="gen est" id="est" role="group" aria-label="Filtrar por estación"><button class="gbtn" data-e="p" aria-pressed="false">Primavera</button><button class="gbtn" data-e="v" aria-pressed="false">Verano</button><button class="gbtn" data-e="o" aria-pressed="false">Otoño</button><button class="gbtn" data-e="i" aria-pressed="false">Invierno</button></div>
 <div class="chips" id="chips"></div></div></div>
 <main><p class="count" id="count"></p><div class="grid" id="grid"></div></main>
 <footer>© J.M. Fragances. Los precios son por decant, con IVA incluido. Disponibilidad sujeta a stock. El envío se paga aparte a través de Vinted y su coste varía según el tipo de envío que elija el comprador.</footer>
@@ -125,6 +126,17 @@ const pid=d=>slug(d.b+" "+d.n);
 // FUERA DE STOCK: escribe aquí "Marca Nombre", entre comillas y separados por comas
 const AGOTADOS=[
 ];
+// CORRECCIONES de estación, duración y estela (si no, se calculan solas). Ejemplo:
+// "Armaf Club de Nuit Bling":{est:["p","v"],dur:"6–8 h",estela:"Moderada"},   (p, v, o, i)
+const FICHA={
+};
+const WARM=/vainilla|ámbar|ambar|oud|miel|tabaco|canela|tonka|cuero|caramelo|chocolate|café|incienso|praliné|ron\b/gi,FRESH=/lim[oó]n|lima|bergamota|mandarina|pomelo|marin|acu[aá]tic|menta|pepino|mel[oó]n|manzana|verde|neroli|sal\b/gi,FLOR=/rosa|jazm|peon|fresia|lirio|flor|violeta|magnolia|pera|frambuesa/gi;
+const ficha=d=>{const n=d.nt||"",c=r=>(n.match(r)||[]).length,w=c(WARM),f=c(FRESH),fl=c(FLOR),est=[];
+if(fl>=2||f>=w)est.push("p");if(f>=2&&f>=w)est.push("v");if(w>=2||w>f)est.push("o","i");if(!est.length)est.push("p","o");
+const t=(d.t||"")+" "+d.n,lv=/extrait|elixir|parfum intense/i.test(t)?2:/toilette|edt|cologne|body|mist/i.test(t)?0:1;
+const x=FICHA[Object.keys(FICHA).find(k=>slug(k)===pid(d))]||{};
+return{est,dur:["3–5 h","5–7 h","7–10 h"][lv],estela:lv===0?"Suave":lv===2||w>=3?"Intensa":"Moderada",...x}};
+let season="";
 const out=d=>AGOTADOS.some(a=>slug(a)===pid(d));
 // La cesta se guarda por nombre del perfume, no por su posición en la lista
 const load=()=>{const g=localStorage.getItem("cart2");if(g===null)return JSON.parse(localStorage.getItem("cart")||"{}");const c={};for(const[k,v]of Object.entries(JSON.parse(g))){const[id,z]=k.split("|"),i=D.findIndex(d=>pid(d)===id);if(i>=0)c[i+"|"+z]=v}return c};
@@ -137,10 +149,10 @@ const brands=["Todas","Nuevas",...[...new Set(D.map(d=>d.b))].sort((a,b)=>a.loca
 $("chips").innerHTML=brands.map(b=>`<button class="chip" data-b="${b}" aria-pressed="${b==="Todas"}">${b}</button>`).join("");
 function render(){
   const q=$("q").value.trim().toLowerCase(),s=$("s").value;
-  let L=D.map((d,i)=>({...d,i})).filter(d=>(brand==="Todas"||(brand==="Nuevas"?d.nw:d.b===brand))&&(!gender||d.g==="u"||d.g===gender)&&(d.b+" "+d.n+" "+(d.nt||"")).toLowerCase().includes(q));
+  let L=D.map((d,i)=>({...d,i})).filter(d=>(brand==="Todas"||(brand==="Nuevas"?d.nw:d.b===brand))&&(!gender||d.g==="u"||d.g===gender)&&(!season||ficha(d).est.includes(season))&&(d.b+" "+d.n+" "+(d.nt||"")).toLowerCase().includes(q));
   L.sort((a,b)=>s==="lo"?a.p[1]-b.p[1]:s==="hi"?b.p[1]-a.p[1]:(a.b+a.n).localeCompare(b.b+b.n));
   $("count").textContent=L.length+(L.length===1?" fragancia":" fragancias");
-  $("grid").innerHTML=L.length?L.map(d=>`<article class="card${out(d)?" is-out":d.nw?" is-new":""}">${out(d)?`<span class="badge-new badge-out">Fuera de stock</span>`:d.nw?`<span class="badge-new">Nueva</span>`:""}${IMG[slug(d.b+" "+d.n)]?`<img class="ph" src="${IMG[slug(d.b+" "+d.n)]}" alt="${d.b} ${d.n}" width="360" height="360" loading="lazy">`:vial(d.b+d.n)}<span class="brand">${d.b}</span><h2>${d.n}</h2><div class="tags"><span class="tag gtag">${GL[d.g]||"Unisex"}</span>${d.t&&!/^(hombre|mujer|unisex)$/i.test(d.t)?`<span class="tag">${d.t}</span>`:""}</div>${d.nt?`<div class="notes">${d.nt.split(" · ").map(x=>`<span>${x}</span>`).join("")}</div>`:""}<div class="sizes">${SZ.map((z,k)=>{const c=cart[d.i+"|"+z];return `<button class="sz"${out(d)?" disabled":""} data-k="${d.i}|${z}" aria-label="Añadir ${d.n} ${z} ml"><small>${z} ml</small><b>${eur(d.p[k])}</b>${c?`<i>${c}</i>`:""}</button>`}).join("")}</div></article>`).join(""):`<p class="empty">No hay resultados. Prueba con otra búsqueda o marca.</p>`;
+  $("grid").innerHTML=L.length?L.map(d=>`<article class="card${out(d)?" is-out":d.nw?" is-new":""}">${out(d)?`<span class="badge-new badge-out">Fuera de stock</span>`:d.nw?`<span class="badge-new">Nueva</span>`:""}${IMG[slug(d.b+" "+d.n)]?`<img class="ph" src="${IMG[slug(d.b+" "+d.n)]}" alt="${d.b} ${d.n}" width="360" height="360" loading="lazy">`:vial(d.b+d.n)}<span class="brand">${d.b}</span><h2>${d.n}</h2><div class="tags"><span class="tag gtag">${GL[d.g]||"Unisex"}</span>${d.t&&!/^(hombre|mujer|unisex)$/i.test(d.t)?`<span class="tag">${d.t}</span>`:""}</div>${d.nt?`<div class="notes">${d.nt.split(" · ").map(x=>`<span>${x}</span>`).join("")}</div>`:""}<div class="ficha">Duración aprox.: ${ficha(d).dur}<br>Estela aprox.: ${ficha(d).estela}</div><div class="sizes">${SZ.map((z,k)=>{const c=cart[d.i+"|"+z];return `<button class="sz"${out(d)?" disabled":""} data-k="${d.i}|${z}" aria-label="Añadir ${d.n} ${z} ml"><small>${z} ml</small><b>${eur(d.p[k])}</b>${c?`<i>${c}</i>`:""}</button>`}).join("")}</div></article>`).join(""):`<p class="empty">No hay resultados. Prueba con otra búsqueda o marca.</p>`;
 }
 const price=k=>{const[i,z]=k.split("|");return D[i].p[SZ.indexOf(+z)]};
 function cartUI(){
@@ -159,7 +171,8 @@ const add=(k,v)=>{cart[k]=(cart[k]||0)+v;if(cart[k]<=0)delete cart[k];cartUI();r
 $("grid").onclick=e=>{const b=e.target.closest(".sz");if(b)add(b.dataset.k,1)};
 $("lines").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.p)add(b.dataset.p,1);if(b.dataset.m)add(b.dataset.m,-1)};
 $("chips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;brand=b.dataset.b;document.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-pressed",c===b));render()};
-$("gen").onclick=e=>{const b=e.target.closest(".gbtn");if(!b)return;gender=gender===b.dataset.g?"":b.dataset.g;document.querySelectorAll(".gbtn").forEach(x=>x.setAttribute("aria-pressed",x.dataset.g===gender));render()};
+$("est").onclick=e=>{const b=e.target.closest(".gbtn");if(!b)return;season=season===b.dataset.e?"":b.dataset.e;document.querySelectorAll("#est .gbtn").forEach(x=>x.setAttribute("aria-pressed",x.dataset.e===season));render()};
+$("gen").onclick=e=>{const b=e.target.closest(".gbtn");if(!b)return;gender=gender===b.dataset.g?"":b.dataset.g;document.querySelectorAll("#gen .gbtn").forEach(x=>x.setAttribute("aria-pressed",x.dataset.g===gender));render()};
 $("q").oninput=render;$("s").onchange=render;
 $("open").onclick=()=>$("dr").classList.add("on");$("close").onclick=()=>$("dr").classList.remove("on");
 $("dr").onclick=e=>{if(e.target.id==="dr")$("dr").classList.remove("on")};
